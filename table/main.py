@@ -1,7 +1,7 @@
 """Standalone Tkinter demo; TableDemo can also be embedded in a Toplevel."""
 import copy
 import tkinter as tk
-from tkinter import filedialog, messagebox, simpledialog, ttk
+from tkinter import filedialog, messagebox, ttk
 
 if __package__:
     from .core import Sheet, export_tables, load_project, load_tables, save_project, make_labels
@@ -16,6 +16,9 @@ class TableDemo(ttk.Frame):
         self.sheets = [Sheet('示例', [['样品', '浓度', '吸光度'], ['A', '0.1', '0.23'], ['B', '0.2', '0.45'], ['C', '0.4', '0.81']])]
         self.history = []
         self.label_dialog = None
+        self.cell_dialog = None
+        self.zoom = 1.0
+        self.zoom_text = tk.StringVar(value='100%')
         self.dirty = False
         bar = ttk.Frame(self)
         bar.pack(fill='x')
@@ -27,7 +30,15 @@ class TableDemo(ttk.Frame):
         self.sheet_choice = ttk.Combobox(bar, state='readonly', width=18)
         self.sheet_choice.grid(row=2, column=0, columnspan=3, sticky='ew', padx=3, pady=2)
         self.sheet_choice.bind('<<ComboboxSelected>>', lambda e: self.refresh())
-        ttk.Label(self, text='点击“＋标签”添加标签；双击单元格修改内容。编号从 1 开始，包含表头；导入自动去除空行空列。').pack(anchor='w', pady=8)
+        zoom_bar = ttk.Frame(self)
+        zoom_bar.pack(fill='x', pady=4)
+        ttk.Label(zoom_bar, text='表格缩放').pack(side='left')
+        for title, factor in [('－', 1 / 1.2), ('＋', 1.2)]:
+            ttk.Button(zoom_bar, text=title, width=3, command=lambda f=factor: self.set_zoom(self.zoom * f)).pack(side='left')
+        ttk.Label(zoom_bar, textvariable=self.zoom_text, width=6).pack(side='left')
+        ttk.Button(zoom_bar, text='100%', command=lambda: self.set_zoom(1)).pack(side='left')
+        ttk.Label(zoom_bar, text='Ctrl＋滚轮缩放').pack(side='left', padx=8)
+        ttk.Label(self, text='点击“＋标签”批量添加；双击单元格修改数值、编辑或删除标签。', wraplength=680).pack(anchor='w', pady=8)
         body = ttk.Frame(self)
         body.pack(fill='both', expand=True)
         self.table = tk.Canvas(body, background='white', highlightthickness=0)
@@ -60,6 +71,8 @@ class TableDemo(ttk.Frame):
         self.refresh()
 
     def refresh(self):
+        if self.cell_dialog is not None and self.cell_dialog.winfo_exists():
+            self.cell_dialog.destroy()
         if self.label_dialog is not None and self.label_dialog.winfo_exists():
             self.label_dialog.destroy()
         sheet = self.sheet
@@ -72,7 +85,7 @@ class TableDemo(ttk.Frame):
             ttk.Button(self.grid_frame, text=f'第 {r} 行 ＋标签', command=lambda r=r: self.open_labels('row', r)).grid(row=r, column=0, sticky='nsew')
             for c, value in enumerate(row, 1):
                 content = value + ''.join(f' 【{tag}】' for tag in sheet.labels.get((r, c), []))
-                cell = tk.Label(self.grid_frame, text=content, background='white', foreground='black', width=26, height=2, anchor='w', relief='solid', borderwidth=1)
+                cell = tk.Label(self.grid_frame, text=content, background='white', foreground='black', width=26, height=2, font=('Microsoft YaHei UI', max(5, round(10 * self.zoom))), anchor='w', relief='solid', borderwidth=1)
                 cell.grid(row=r, column=c, sticky='nsew')
                 cell.bind('<Button-1>', lambda e, r=r, c=c: self.select_cell(r, c))
                 cell.bind('<Double-Button-1>', lambda e, r=r, c=c: self.edit_cell(r, c))
@@ -86,6 +99,24 @@ class TableDemo(ttk.Frame):
                                state='disabled' if delete and size == 1 else 'normal',
                                command=lambda a=axis, i=index, d=delete: self.resize_sheet(a, i, d)).pack(side='left', padx=2)
         self.status.set(f'{sheet.name}：{len(sheet.rows)} 行 × {sheet.width} 列；{len(sheet.labels)} 个单元格有标签' + ('；有未保存修改' if self.dirty else ''))
+        pending = [self.table]
+        while pending:
+            widget = pending.pop()
+            pending.extend(widget.winfo_children())
+            widget.bind('<Control-MouseWheel>', self.zoom_wheel)
+
+    def set_zoom(self, value):
+        self.zoom = max(0.5, min(3.0, value))
+        self.zoom_text.set(f'{self.zoom:.0%}')
+        x, y = self.table.xview()[0], self.table.yview()[0]
+        self.refresh()
+        self.update_idletasks()
+        self.table.xview_moveto(x)
+        self.table.yview_moveto(y)
+
+    def zoom_wheel(self, event):
+        self.set_zoom(self.zoom * (1.1 if event.delta > 0 else 1 / 1.1))
+        return 'break'
 
     def open_labels(self, axis, index):
         if self.label_dialog is not None and self.label_dialog.winfo_exists():
@@ -117,11 +148,9 @@ class TableDemo(ttk.Frame):
         try:
             if not 1 <= row <= len(self.sheet.rows) or not 1 <= column <= self.sheet.width:
                 raise ValueError('单元格编号超出表格边界（从 1 开始）')
-            value = simpledialog.askstring('修改单元格', f'第 {row} 行，第 {column} 列的新内容（可留空；标签保留）：',
-                                           initialvalue=self.sheet.rows[row - 1][column - 1], parent=self)
-            if value is not None:
-                self.apply_change(lambda: self.sheet.set_cell(row, column, value))
-                self.select_cell(row, column)
+            if self.cell_dialog is not None and self.cell_dialog.winfo_exists():
+                self.cell_dialog.destroy()
+            self.cell_dialog = CellDialog(self, row, column)
         except ValueError as exc:
             messagebox.showerror('修改失败', str(exc), parent=self)
 
@@ -151,7 +180,7 @@ class TableDemo(ttk.Frame):
         path = filedialog.asksaveasfilename(defaultextension='.json', filetypes=[('标签项目', '*.json')])
         if path:
             try:
-                save_project(path, self.sheets)
+                self.write_output(path, lambda target: save_project(target, self.sheets))
                 self.dirty = False
                 self.refresh()
             except Exception as exc:
@@ -166,10 +195,13 @@ class TableDemo(ttk.Frame):
             try:
                 from pathlib import Path
                 sheets = [self.sheet] if Path(path).suffix.lower() == '.csv' else self.sheets
-                export_tables(path, sheets)
+                self.write_output(path, lambda target: export_tables(target, sheets))
                 messagebox.showinfo('导出成功', f'已导出到：\n{path}\n\n单元格包含原始内容和【标签】。\n若需继续编辑独立标签，请同时保存标签项目。', parent=self)
             except Exception as exc:
                 messagebox.showerror('导出失败', str(exc), parent=self)
+
+    def write_output(self, path, writer):
+        writer(path)
 
     def clear(self):
         self.apply_change(self.sheet.labels.clear)
@@ -181,6 +213,77 @@ class TableDemo(ttk.Frame):
             self.sheet_choice.current(next(i for i, item in enumerate(self.sheets) if item is sheet))
             self.dirty = True
             self.refresh()
+
+class CellDialog(tk.Toplevel):
+    def __init__(self, app, row, column):
+        super().__init__(app)
+        self.withdraw()
+        self.app, self.row, self.column = app, row, column
+        self.target = app.sheet
+        self.title(f'编辑单元格 · 第 {row} 行第 {column} 列')
+        self.transient(app.winfo_toplevel())
+        self.geometry('520x460')
+        self.bind('<Escape>', lambda e: self.destroy())
+        panel = ttk.Frame(self, padding=12)
+        panel.pack(fill='both', expand=True)
+        ttk.Label(panel, text='单元格值（支持多行，可清空）').pack(anchor='w')
+        self.value = tk.Text(panel, height=4, wrap='word')
+        self.value.pack(fill='x', pady=5)
+        self.value.insert('1.0', self.target.rows[row - 1][column - 1])
+        ttk.Label(panel, text='标签：直接修改文字，点“删除”移除；保存后生效').pack(anchor='w')
+        area = ttk.Frame(panel)
+        area.pack(fill='both', expand=True, pady=5)
+        canvas = tk.Canvas(area, highlightthickness=0, background='white')
+        scroll = ttk.Scrollbar(area, orient='vertical', command=canvas.yview)
+        canvas.configure(yscrollcommand=scroll.set)
+        canvas.pack(side='left', fill='both', expand=True)
+        scroll.pack(side='right', fill='y')
+        self.tag_panel = ttk.Frame(canvas)
+        window = canvas.create_window((0, 0), window=self.tag_panel, anchor='nw')
+        canvas.bind('<Configure>', lambda e: canvas.itemconfigure(window, width=e.width))
+        self.tag_panel.bind('<Configure>', lambda e: canvas.configure(scrollregion=canvas.bbox('all')))
+        self.tags = []
+        for tag in self.target.labels.get((row, column), []):
+            self.add_tag(tag)
+        self.error = tk.StringVar()
+        ttk.Label(panel, textvariable=self.error).pack(anchor='w')
+        bar = ttk.Frame(panel)
+        bar.pack(fill='x')
+        ttk.Button(bar, text='添加标签', command=self.add_tag).pack(side='left')
+        ttk.Button(bar, text='删除全部标签', command=self.clear_tags).pack(side='left', padx=4)
+        ttk.Button(bar, text='取消', command=self.destroy).pack(side='right')
+        ttk.Button(bar, text='保存修改', command=self.submit).pack(side='right', padx=4)
+        self.geometry(f'+{app.winfo_rootx() + 40}+{app.winfo_rooty() + 40}')
+        self.deiconify()
+        self.lift()
+
+    def add_tag(self, text=''):
+        frame = ttk.Frame(self.tag_panel)
+        frame.pack(fill='x', pady=3)
+        var = tk.StringVar(value=text)
+        self.tags.append((frame, var))
+        ttk.Entry(frame, textvariable=var).pack(side='left', fill='x', expand=True)
+        ttk.Button(frame, text='删除', width=5, command=lambda: self.remove_tag(frame)).pack(side='right')
+
+    def remove_tag(self, frame):
+        self.tags = [(f, v) for f, v in self.tags if f is not frame]
+        frame.destroy()
+
+    def clear_tags(self):
+        for frame, _ in list(self.tags):
+            self.remove_tag(frame)
+
+    def submit(self):
+        if self.app.sheet is not self.target:
+            self.error.set('工作表已切换，请重新打开单元格')
+            return
+        value, tags = self.value.get('1.0', 'end-1c'), [v.get() for _, v in self.tags]
+        try:
+            self.app.apply_change(lambda: self.target.edit_cell(self.row, self.column, value, tags))
+            self.destroy()
+        except ValueError as exc:
+            self.error.set(str(exc))
+
 
 class LabelDialog(tk.Toplevel):
     def __init__(self, app, axis, index):

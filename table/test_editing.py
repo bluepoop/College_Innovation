@@ -16,14 +16,14 @@ class EditingTests(unittest.TestCase):
         self.app.sheet_choice.current.return_value = 0
         self.app.history = []
         self.app.dirty = False
+        self.app.cell_dialog = None
         self.app.refresh = Mock()
         self.app.detail = Mock()
 
     def test_edit_resize_and_undo_across_sheets(self):
         app = self.app
         original = copy.deepcopy(app.sheet)
-        with patch('main.simpledialog.askstring', return_value='edited'):
-            app.edit_cell(2, 2)
+        app.apply_change(lambda: app.sheet.edit_cell(2, 2, 'edited', ['tag']))
         self.assertEqual(app.sheet.rows[1][1], 'edited')
         self.assertEqual(app.sheet.labels[2, 2], ['tag'])
         app.resize_sheet('row', 1)
@@ -39,10 +39,9 @@ class EditingTests(unittest.TestCase):
 
     def test_cancel_noop_and_invalid_input(self):
         app = self.app
-        with patch('main.simpledialog.askstring', return_value=None):
+        with patch('main.CellDialog'):
             app.edit_cell(2, 2)
-        with patch('main.simpledialog.askstring', return_value='d'):
-            app.edit_cell(2, 2)
+        app.apply_change(lambda: app.sheet.edit_cell(2, 2, 'd', ['tag']))
         with patch('main.messagebox.showerror') as error:
             app.edit_cell(0, 1)
             error.assert_called_once()
@@ -58,3 +57,16 @@ class EditingTests(unittest.TestCase):
         self.assertEqual(app.sheet.labels[1, 1], ['new'])
         app.undo()
         self.assertEqual(app.sheet, original)
+
+    def test_edit_and_remove_cell_tags_undo(self):
+        app = self.app
+        app.apply_change(lambda: app.sheet.edit_cell(2, 2, 'new', ['changed', 'extra']))
+        self.assertEqual(app.sheet.labels[2, 2], ['changed', 'extra'])
+        app.apply_change(lambda: app.sheet.edit_cell(2, 2, '', []))
+        self.assertNotIn((2, 2), app.sheet.labels)
+        app.undo()
+        self.assertEqual(app.sheet.rows[1][1], 'new')
+        self.assertEqual(app.sheet.labels[2, 2], ['changed', 'extra'])
+        with self.assertRaises(ValueError):
+            app.sheet.edit_cell(2, 2, 'invalid', [' '])
+        self.assertEqual(app.sheet.rows[1][1], 'new')

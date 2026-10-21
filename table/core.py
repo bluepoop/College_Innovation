@@ -29,6 +29,17 @@ class Sheet:
             raise ValueError('单元格内容必须是文本')
         self.rows[row - 1][column - 1] = value
 
+    def edit_cell(self, row, column, value, tags):
+        """Update content and the complete tag list as one undoable edit."""
+        if not isinstance(tags, list) or any(not isinstance(tag, str) or not tag.strip() for tag in tags):
+            raise ValueError('标签必须是非空文字；不需要的标签请删除')
+        self.set_cell(row, column, value)
+        tags = list(dict.fromkeys(tags))
+        if tags:
+            self.labels[row, column] = tags
+        else:
+            self.labels.pop((row, column), None)
+
     def resize(self, axis, index, count=1, delete=False):
         """Insert before index (size+1 appends), or delete a contiguous range."""
         if axis not in ('row', 'column'):
