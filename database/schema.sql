@@ -47,9 +47,13 @@ CREATE TABLE IF NOT EXISTS well (
     l_pct       INTEGER,                       -- 亮度 %
     confidence  INTEGER,                       -- exe 输出置信度
     valid       INTEGER,                       -- 1 有效 / 0 无效（'是'/'否'）
-    label       TEXT,                          -- 标签串：板号-试剂|金属|pH|浓度|类型
-    category    TEXT,                          -- 样品 / 质控 / 本底 / 空孔 / 参考液
-    quality     TEXT,                          -- ok / 高反光 / 低彩度 / 未加样 …
+    label       TEXT,                          -- 完整标签串：板号-试剂|金属|pH|浓度|类型
+    metal       TEXT,                          -- 该孔加入的金属，如 铁(Ⅲ) / 锌(Ⅱ) / Zn2+ / - 
+    ph          REAL,                          -- 该孔缓冲 pH
+    conc_mg_l   REAL,                          -- 金属浓度档 mg/L
+    category    TEXT,                          -- 样品 / 质控 / 本底 / 空白 / 参考 / 留空
+    recipe      TEXT,                          -- 格内加样说明（µL 配比）
+    quality     TEXT,                          -- ok / 网格推算 / 高反光 / 低彩度 …
     note        TEXT,
     UNIQUE(plate_id, well_code)
 );
