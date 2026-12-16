@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import argparse
 import os
+import glob
 import re
 import sqlite3
 import sys
@@ -24,6 +25,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(HERE)
 DEFAULT_DB = os.path.join(HERE, "lab.db")
 TABLE_DIR = os.path.join(REPO, "broad_dectector", "data", "plate_20261202", "tables")
+ORIG_DIR = os.path.join(REPO, "broad_dectector", "data", "plate_20261202", "original")
 DOC_DIR = os.path.join(REPO, "docs")
 
 # 文件名里的板号 -> (染料, 缩写)
@@ -195,13 +197,18 @@ def import_plates(conn: sqlite3.Connection, exp_id: int, table_dir: str,
         lab = labels.get(plate_no, {})
 
         rel_table = os.path.relpath(path, REPO).replace("\\", "/")
-        rel_image = f"broad_dectector/data/plate_20261202/original/{fname.replace('_原图导出', '')}.jpg"
+        # 原图文件名带染料后缀（如 板1-邻菲啰啉_Phen.jpg），不能由导出表名直接推导，按板号匹配
+        rel_image = None
+        for cand in sorted(glob.glob(os.path.join(ORIG_DIR, f"{plate_no}-*.jpg"))):
+            rel_image = os.path.relpath(cand, REPO).replace("\\", "/")
+            break
 
         conn.execute(
             "INSERT INTO plate(experiment_id, plate_no, dye, dye_abbr, kind, image_path, table_path) "
             "VALUES (?,?,?,?,?,?,?) "
             "ON CONFLICT(experiment_id, plate_no) DO UPDATE SET "
-            "  dye=excluded.dye, dye_abbr=excluded.dye_abbr, table_path=excluded.table_path",
+            "  dye=excluded.dye, dye_abbr=excluded.dye_abbr, image_path=excluded.image_path,"
+            "  table_path=excluded.table_path",
             (exp_id, plate_no, dye, abbr, "筛选板", rel_image, rel_table),
         )
         plate_id = conn.execute(

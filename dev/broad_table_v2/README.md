@@ -39,11 +39,33 @@ python broad_table_v2.py init-templates -o 模板目录
 python broad_table_v2.py --self-test
 ```
 
-`launcher/broad_table_v2.exe` 只是一个双击启动器：它在固定位置查找 Python 与 `broad_table_v2.py` 并转发参数，**不内置算法、不能单独拷走运行**。需要免安装版本时再按 `build.bat` 的方式用 PyInstaller 打包。
+`launcher/broad_table_v2.exe` 只是一个双击启动器：它在固定位置查找 Python 与 `broad_table_v2.py` 并转发参数，**不内置算法、不能单独拷走运行**。
 
-## 为什么这里没有打包好的大 EXE
+## 免安装版（可直接双击运行）
 
-PyInstaller 单文件版约 280 MB，超过 GitHub 单文件 100 MB 的限制。这类二进制走 GitHub Releases 附件（单文件上限 2 GB）发布，不进 Git 历史，避免仓库被二进制撑爆。
+已用 PyInstaller 打包成单文件免环境版，挂在 Releases：
+
+| 版本 | 文件 | 体积 | 说明 |
+|---|---|---|---|
+| v0.2-midterm | `broad_table-v2.0.0-pyinstaller-win64.exe` | 83.6 MB | 本目录 v2.0.0 的打包版，不需要装 Python / 依赖 |
+| v0.1-midterm | `broad_table-v1-pyinstaller-20261028.exe` | 275 MB | v1（`dev/broad_table/`）的打包版，含 YOLO/torch 依赖 |
+
+v2 只有 84 MB，是因为它不再依赖 torch —— 定位换成透视矫正 + 霍夫圆 + 晶格拟合，只用到 `opencv-python` / `numpy` / `openpyxl` / `Pillow`。
+
+打包命令（用的是 DSH 托管 Python 3.12 + opencv 5.1，PyInstaller 6.22）：
+
+```powershell
+python -m PyInstaller --noconfirm --clean --onefile --windowed --name broad_table_v2 ^
+  --distpath dist --workpath work --specpath . broad_table_v2.py
+```
+
+双击 `broad_table_v2.exe` 无参数即进 GUI；带参数照样能跑 CLI（`single` / `batch` / `init-templates` / `--self-test`），只是 windowed 版没有控制台回显，结果看输出目录。
+
+**已知限制**：onefile 版启动时要把自身解到临时目录，如果 `%TEMP%` 不可写（企业策略、只读配置环境），会报 `Could not create temporary directory!` 并秒退。此时把 `TEMP` / `TMP` 指到一个可写目录再运行即可，或改用 `--onedir` 打包。
+
+## 为什么不把大 EXE 放进 Git
+
+单文件版体积远超 GitHub 单文件 100 MB 的限制，这类二进制走 Releases 附件（单文件上限 2 GB）发布，不进 Git 历史，避免仓库被二进制撑爆。仓库里只保留 `launcher/` 那个 7.5 KB 启动器与源码。
 
 ## 数据
 
