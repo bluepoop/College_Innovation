@@ -9,4 +9,5 @@ table/build/
 table/dist/
 dev/broad_table/build/
 dev/broad_table/dist/
+dev/broad_table_v2/ui_v2/data/
 chemDb/client/chemdb_demo_key

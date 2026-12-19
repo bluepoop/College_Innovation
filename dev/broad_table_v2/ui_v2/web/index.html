@@ -1,0 +1,799 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <meta name="description" content="BroadTable v2.1 本地离线 96 孔板比色分析工作台">
+  <title>BroadTable v2.1 · 单板工作台</title>
+  <link rel="stylesheet" href="styles.css">
+  <script src="app.js" defer></script>
+</head>
+<body>
+  <div id="app" class="app-shell">
+    <header class="command-bar" aria-label="主命令栏">
+      <div class="brand" aria-label="BroadTable v2.1">
+        <span class="brand-mark" aria-hidden="true">
+          <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="2" y="2" width="12" height="12" rx="1.5"></rect>
+            <path d="M2 6h12M2 10h12M6 2v12M10 2v12"></path>
+          </svg>
+        </span>
+        <span class="brand-name">BroadTable</span>
+        <span class="version-tag mono">v2.1</span>
+        <span class="brand-sub">比色分析工作台</span>
+      </div>
+      <div class="command-divider" aria-hidden="true"></div>
+      <div class="plate-control">
+        <label for="plate-select" class="command-label">识别板型</label>
+        <div class="select-shell plate-select-shell">
+          <select id="plate-select" aria-label="识别板型" disabled>
+            <option value="auto">AUTO · 自动推断</option>
+          </select>
+          <svg class="select-chevron" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="m4 6 4 4 4-4"></path>
+          </svg>
+        </div>
+      </div>
+      <div class="command-actions">
+        <button id="btn-import" class="btn btn-secondary" type="button" title="导入本地原图（Ctrl+O）" disabled>
+          <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M8 10V2.5M5 5.5l3-3 3 3M2.5 10.5v2A1 1 0 0 0 3.5 13.5h9a1 1 0 0 0 1-1v-2"></path>
+          </svg>
+          <span>导入原图</span>
+        </button>
+        <button id="btn-reanalyze" class="btn btn-secondary" type="button" title="使用当前板型重新定位与采样" disabled>
+          <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M2.5 8a5.5 5.5 0 0 1 9.2-4.05L13.5 5.5M13.5 2.5v3h-3M13.5 8a5.5 5.5 0 0 1-9.2 4.05L2.5 10.5M2.5 13.5v-3h3"></path>
+          </svg>
+          <span>重新识别</span>
+        </button>
+        <div id="interaction-mode" class="segmented interaction-switch" role="group" aria-label="画布交互模式">
+          <button id="btn-browse-mode" class="seg-btn edit-mode-btn is-active" type="button" data-edit-mode="browse" aria-pressed="true" title="浏览画布：拖动平移，点击选孔">浏览</button>
+          <button id="btn-correct-mode-toggle" class="seg-btn edit-mode-btn" type="button" data-edit-mode="correct" aria-pressed="false" title="纠偏模式：拖动采样圆心或方向键微调（E）" disabled>纠偏 <kbd>E</kbd></button>
+        </div>
+        <button id="btn-export" class="btn btn-primary" type="button" title="导出克级读数、标签、标签图和定位校验图（Ctrl+S）" disabled>
+          <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M8 2.5v7M5 6.5l3 3 3-3M2.5 10v2a1 1 0 0 0 1 1h9a1 1 0 0 0 1-1v-2"></path>
+          </svg>
+          <span>导出 4 件套</span>
+          <span id="export-revision-badge" class="revision-badge" hidden>含人工修订</span>
+        </button>
+      </div>
+      <div class="command-spacer"></div>
+      <button id="template-status" class="template-pill" type="button" title="当前标签模板" aria-label="当前标签模板">
+        <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="m8 1.8 5.2 2.7v5.4L8 14.2l-5.2-4.3V4.5L8 1.8Z"></path>
+          <path d="M2.8 4.5 8 7.2l5.2-2.7M8 7.2v7"></path>
+        </svg>
+        <span class="template-caption">模板</span>
+        <span id="template-label" class="template-label">正在读取…</span>
+        <span id="template-dot" class="template-dot" aria-hidden="true"></span>
+      </button>
+    </header>
+
+    <aside class="nav-rail" aria-label="工作区导航">
+      <nav class="rail-nav">
+        <button class="rail-item is-active" type="button" data-view="single" title="单板工作台" aria-label="单板工作台" aria-current="page">
+          <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <rect x="2" y="2.5" width="12" height="11" rx="1.5"></rect>
+            <circle cx="5.5" cy="6" r=".8" fill="currentColor" stroke="none"></circle>
+            <circle cx="8" cy="6" r=".8" fill="currentColor" stroke="none"></circle>
+            <circle cx="10.5" cy="6" r=".8" fill="currentColor" stroke="none"></circle>
+            <circle cx="5.5" cy="9.8" r=".8" fill="currentColor" stroke="none"></circle>
+            <circle cx="8" cy="9.8" r=".8" fill="currentColor" stroke="none"></circle>
+            <circle cx="10.5" cy="9.8" r=".8" fill="currentColor" stroke="none"></circle>
+          </svg>
+          <span>单板工作台</span>
+        </button>
+        <button class="rail-item" type="button" data-view="batch" title="批量处理" aria-label="批量处理">
+          <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <rect x="2" y="2.5" width="4.2" height="4.2" rx=".8"></rect>
+            <rect x="9.8" y="2.5" width="4.2" height="4.2" rx=".8"></rect>
+            <rect x="2" y="9.3" width="4.2" height="4.2" rx=".8"></rect>
+            <rect x="9.8" y="9.3" width="4.2" height="4.2" rx=".8"></rect>
+          </svg>
+          <span>批量处理</span>
+        </button>
+        <button class="rail-item" type="button" data-view="history" title="历史记录" aria-label="历史记录">
+          <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M3 5.2A5.6 5.6 0 1 1 2.6 10M3 2.5v2.8h2.8M8 5v3.2l2.2 1.4"></path>
+          </svg>
+          <span>历史记录</span>
+        </button>
+        <button class="rail-item" type="button" data-view="templates" title="模板与自检" aria-label="模板与自检">
+          <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M2.5 4.5h6M11 4.5h2.5M2.5 8h1.8M6.5 8h7M2.5 11.5h5M10 11.5h3.5"></path>
+            <circle cx="10" cy="4.5" r="1.5"></circle>
+            <circle cx="5.5" cy="8" r="1.5"></circle>
+            <circle cx="9" cy="11.5" r="1.5"></circle>
+          </svg>
+          <span>模板与自检</span>
+        </button>
+      </nav>
+      <div class="rail-foot" title="仅使用本机回环网络与本地资源">
+        <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <rect x="3" y="7" width="10" height="7" rx="1.4"></rect>
+          <path d="M5.2 7V5.2a2.8 2.8 0 0 1 5.6 0V7"></path>
+        </svg>
+        <span>LOCAL</span>
+      </div>
+    </aside>
+
+    <main class="workspace">
+      <section id="view-single" class="view view-single is-active" data-view="single" aria-label="单板工作台">
+        <div id="workbench" class="workbench">
+          <section class="panel stage-panel" aria-label="原图检视与定位">
+            <header class="panel-header">
+              <div class="panel-title">
+                <span class="title-accent" aria-hidden="true"></span>
+                <h1>原图检视</h1>
+                <span class="eng-label mono">IMAGE INSPECT</span>
+                <span id="route-badge" class="route-badge mono">待分析</span>
+              </div>
+              <div id="source-switch" class="segmented" role="group" aria-label="图像来源">
+                <button class="seg-btn is-active" type="button" data-kind="orig" aria-pressed="true">原图</button>
+                <button class="seg-btn" type="button" data-kind="label" aria-pressed="false">标签图</button>
+              </div>
+            </header>
+
+            <div id="warning-band" class="warning-band" role="status" hidden>
+              <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M6.8 2.7 1.7 11.4a1.1 1.1 0 0 0 1 1.7h10.6a1.1 1.1 0 0 0 1-1.7L9.2 2.7a1.4 1.4 0 0 0-2.4 0Z"></path>
+                <path d="M8 6v3.1M8 11.4h.01"></path>
+              </svg>
+              <div id="warning-text" class="warning-text"></div>
+            </div>
+
+            <div id="canvas-stage" class="canvas-stage" aria-label="可交互原图画布">
+              <canvas id="inspection-canvas" tabindex="0" aria-label="孔板原图，可滚轮缩放、拖拽平移并点击采样圆"></canvas>
+
+              <div id="canvas-file-chip" class="canvas-chip file-chip" hidden>
+                <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <rect x="2" y="2.5" width="12" height="11" rx="1.5"></rect>
+                  <circle cx="5.8" cy="6" r="1.1"></circle>
+                  <path d="m2.8 11.5 3.1-3 2.5 2.4 1.8-1.7 3 2.3"></path>
+                </svg>
+                <span id="canvas-file-name" class="canvas-file-name">—</span>
+                <span id="canvas-dims" class="canvas-dims mono">—</span>
+              </div>
+              <div id="canvas-kind-chip" class="canvas-chip kind-chip" hidden>
+                <span class="kind-led" aria-hidden="true"></span>
+                <span id="canvas-kind-text">原图 · 矢量定位层</span>
+              </div>
+              <div id="correction-banner" class="correction-banner" role="status" hidden>
+                <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <circle cx="8" cy="8" r="2.1"></circle><path d="M8 1.4v3M8 11.6v3M1.4 8h3M11.6 8h3"></path>
+                </svg>
+                <span>纠偏模式：拖动采样圆心或用方向键微调（Shift=5px）</span>
+              </div>
+              <div id="drag-readout" class="drag-readout mono" role="status" aria-live="off" hidden>
+                <strong id="drag-readout-well">—</strong>
+                <span id="drag-readout-xy">(—, —)</span>
+                <span id="drag-readout-delta">Δx +0 · Δy +0</span>
+              </div>
+
+              <div id="empty-state" class="empty-state">
+                <div class="empty-plate-art" aria-hidden="true">
+                  <span></span><span></span><span></span><span></span><span></span><span></span>
+                  <span></span><span></span><span></span><span></span><span></span><span></span>
+                  <span></span><span></span><span></span><span></span><span></span><span></span>
+                  <span></span><span></span><span></span><span></span><span></span><span></span>
+                </div>
+                <div class="empty-copy">
+                  <span class="empty-kicker mono">NO SAMPLE LOADED</span>
+                  <h2>等待载入孔板原图</h2>
+                  <p>导入一张 96 孔板图像，开始晶格定位、孔色采样与质控分析。</p>
+                  <button id="btn-empty-import" class="btn btn-primary" type="button">
+                    <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <path d="M8 10V2.5M5 5.5l3-3 3 3M2.5 10.5v2A1 1 0 0 0 3.5 13.5h9a1 1 0 0 0 1-1v-2"></path>
+                    </svg>
+                    <span>导入原图</span>
+                  </button>
+                  <p class="drop-copy">或将 <strong>JPG / PNG</strong> 拖放到此处</p>
+                  <div class="empty-tip">
+                    <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <circle cx="8" cy="8" r="5.8"></circle>
+                      <path d="M8 7.4v3.2M8 5.2h.01"></path>
+                    </svg>
+                    <span>建议使用 <strong class="mono">3.3–3.9 MB</strong> 相机原图，避免聊天重编码压缩导致色偏。</span>
+                  </div>
+                </div>
+              </div>
+
+              <div id="drop-highlight" class="drop-highlight" aria-hidden="true">
+                <div class="drop-highlight-inner">
+                  <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M8 10V2.5M5 5.5l3-3 3 3M2.5 10.5v2A1 1 0 0 0 3.5 13.5h9a1 1 0 0 0 1-1v-2"></path>
+                  </svg>
+                  <span>松开鼠标，载入孔板原图</span>
+                </div>
+              </div>
+
+              <div id="analysis-loading" class="analysis-loading" role="status" aria-live="polite" hidden>
+                <div class="loader-panel">
+                  <div class="loader-head">
+                    <span class="spinner" aria-hidden="true"></span>
+                    <div>
+                      <strong>正在解析孔板</strong>
+                      <span class="loader-protocol mono">CAMERA → LATTICE → COLOR → QC</span>
+                    </div>
+                  </div>
+                  <ol class="progress-steps">
+                    <li data-progress-step="0">
+                      <span class="step-index mono">01</span>
+                      <span class="step-copy"><strong>读取相机原图</strong><small>解码、尺寸与文件完整性检查</small></span>
+                      <span class="step-state" aria-hidden="true"></span>
+                    </li>
+                    <li data-progress-step="1">
+                      <span class="step-index mono">02</span>
+                      <span class="step-copy"><strong>定位孔板晶格</strong><small>识别板框、行距与列距</small></span>
+                      <span class="step-state" aria-hidden="true"></span>
+                    </li>
+                    <li data-progress-step="2">
+                      <span class="step-index mono">03</span>
+                      <span class="step-copy"><strong>光照归一与孔色采样</strong><small>采样 96 孔并计算 HSL</small></span>
+                      <span class="step-state" aria-hidden="true"></span>
+                    </li>
+                    <li data-progress-step="3">
+                      <span class="step-index mono">04</span>
+                      <span class="step-copy"><strong>计算色差与质控</strong><small>空白基准、三标尺色差及告警</small></span>
+                      <span class="step-state" aria-hidden="true"></span>
+                    </li>
+                  </ol>
+                  <div class="loader-foot">
+                    <div class="progress-track"><span id="progress-bar"></span></div>
+                    <span id="progress-pct" class="mono">0%</span>
+                  </div>
+                </div>
+              </div>
+
+              <div id="canvas-busy" class="canvas-busy" role="status" hidden>
+                <span class="spinner" aria-hidden="true"></span>
+                <span>载入渲染资源…</span>
+              </div>
+            </div>
+
+            <div class="canvas-toolbar" role="toolbar" aria-label="检视画布工具">
+              <button id="btn-fit" class="tool-btn" type="button" title="适应窗口（0）">
+                <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M2.5 6V2.5H6M10 2.5h3.5V6M13.5 10v3.5H10M6 13.5H2.5V10"></path>
+                </svg>
+                <span>适应窗口</span>
+              </button>
+              <button id="btn-zoom100" class="tool-btn mono" type="button" title="按 100% 显示当前检视位图">100%</button>
+              <span class="tool-sep" aria-hidden="true"></span>
+              <button id="btn-zoom-out" class="tool-btn tool-icon-only" type="button" title="缩小" aria-label="缩小">
+                <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M3 8h10"></path>
+                </svg>
+              </button>
+              <output id="zoom-readout" class="zoom-readout mono" title="当前显示比例">—</output>
+              <button id="btn-zoom-in" class="tool-btn tool-icon-only" type="button" title="放大" aria-label="放大">
+                <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M8 3v10M3 8h10"></path>
+                </svg>
+              </button>
+              <span class="tool-sep" aria-hidden="true"></span>
+              <button id="toggle-detected" class="layer-toggle is-on" type="button" data-layer="detected" aria-pressed="true" title="显示或隐藏直接检出圆">
+                <span class="toggle-dot is-direct" aria-hidden="true"></span>
+                <span>直接检出</span>
+              </button>
+              <button id="toggle-inferred" class="layer-toggle is-on" type="button" data-layer="inferred" aria-pressed="true" title="显示或隐藏晶格推算圆">
+                <span class="toggle-dash is-inferred" aria-hidden="true"></span>
+                <span>推算</span>
+              </button>
+              <button id="toggle-numbers" class="layer-toggle is-on" type="button" data-layer="numbers" aria-pressed="true" title="显示或隐藏孔位编号">
+                <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M6 2.5 4.8 13.5M11.2 2.5 10 13.5M2.5 6h11M2 10h11"></path>
+                </svg>
+                <span>编号</span>
+              </button>
+            </div>
+
+            <footer class="inspection-strip" aria-label="质控巡检条">
+              <div class="stat-chips">
+                <span class="stat-chip chip-direct" title="直接检出孔数"><i class="dot" aria-hidden="true"></i>直接检出 <b id="stat-detected" class="mono">—</b></span>
+                <span class="stat-chip chip-inferred" title="晶格推算孔数"><i class="dash-mark" aria-hidden="true"></i>晶格推算 <b id="stat-inferred" class="mono">—</b></span>
+                <span class="stat-chip chip-alert" title="反光或低彩度告警孔数"><i class="dot" aria-hidden="true"></i>反光·低彩度 <b id="stat-alerts" class="mono">—</b></span>
+                <span class="stat-chip chip-verified" title="已人工核验孔数与尚待核验的问题孔数"><i class="dot" aria-hidden="true"></i>已核验 <b id="stat-verified" class="mono">—</b><span class="stat-chip-divider" aria-hidden="true">/</span>问题孔 <b id="stat-issue-remaining" class="mono">—</b></span>
+              </div>
+              <div class="issue-nav" role="group" aria-label="问题孔巡检">
+                <button id="btn-prev-issue" class="btn btn-small btn-quiet" type="button" title="上一个问题孔（[）" disabled>
+                  <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="m9.5 3.5-4.5 4.5 4.5 4.5"></path>
+                  </svg>
+                  <span>上一个问题孔</span>
+                </button>
+                <button id="btn-next-issue" class="btn btn-small btn-quiet" type="button" title="下一个问题孔（]）" disabled>
+                  <span>下一个问题孔</span>
+                  <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="m6.5 3.5 4.5 4.5-4.5 4.5"></path>
+                  </svg>
+                </button>
+              </div>
+            </footer>
+          </section>
+
+          <div id="pane-splitter" class="pane-splitter" role="separator" aria-orientation="vertical" aria-label="调整左右工作区宽度" aria-valuemin="40" aria-valuemax="64" aria-valuenow="52" tabindex="0" title="拖拽调整左右宽度">
+            <span class="splitter-line" aria-hidden="true"></span>
+          </div>
+
+          <div class="right-column">
+            <section class="panel matrix-panel" aria-label="96 孔交互矩阵">
+              <header class="matrix-header">
+                <div class="panel-title">
+                  <span class="title-accent" aria-hidden="true"></span>
+                  <h2>96 孔交互矩阵</h2>
+                  <span id="matrix-resolution" class="matrix-tag mono">8 × 12</span>
+                </div>
+                <div id="matrix-modes" class="mode-tabs" role="tablist" aria-label="矩阵着色模式">
+                  <button class="mode-tab is-active" type="button" role="tab" aria-selected="true" data-mode="raw">实测原色</button>
+                  <button class="mode-tab" type="button" role="tab" aria-selected="false" data-mode="de00">ΔE00 热力</button>
+                  <button class="mode-tab" type="button" role="tab" aria-selected="false" data-mode="drgb">ΔRGB 热力</button>
+                  <button class="mode-tab" type="button" role="tab" aria-selected="false" data-mode="quality">质控状态</button>
+                </div>
+              </header>
+              <div class="matrix-meta">
+                <span id="matrix-caption" class="matrix-caption">等待原图分析</span>
+                <div id="matrix-legend" class="matrix-legend" aria-label="当前着色图例"></div>
+              </div>
+              <div id="matrix-body" class="matrix-body">
+                <div id="plate-matrix" class="matrix-grid" role="grid" aria-label="8 行 12 列孔板矩阵"></div>
+                <div id="well-tooltip" class="well-tooltip" role="tooltip" hidden></div>
+              </div>
+            </section>
+
+            <section class="panel data-panel" aria-label="96 孔筛选、排序与详情">
+              <header class="table-head">
+                <div class="panel-title">
+                  <span class="title-accent" aria-hidden="true"></span>
+                  <h2>孔级读数</h2>
+                  <span class="eng-label mono">WELL DATA</span>
+                </div>
+                <span id="table-count" class="table-count mono">0 / 96</span>
+              </header>
+              <div class="filter-bar" aria-label="孔位数据筛选">
+                <label class="filter-field">
+                  <span>金属</span>
+                  <span class="select-shell compact-shell">
+                    <select id="filter-metal" aria-label="按金属筛选" disabled><option value="">全部</option></select>
+                    <svg class="select-chevron" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m4 6 4 4 4-4"></path></svg>
+                  </span>
+                </label>
+                <label class="filter-field">
+                  <span>pH</span>
+                  <span class="select-shell compact-shell">
+                    <select id="filter-ph" aria-label="按 pH 筛选" disabled><option value="">全部</option></select>
+                    <svg class="select-chevron" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m4 6 4 4 4-4"></path></svg>
+                  </span>
+                </label>
+                <label class="filter-field">
+                  <span>类型</span>
+                  <span class="select-shell compact-shell">
+                    <select id="filter-type" aria-label="按样品类型筛选" disabled><option value="">全部</option></select>
+                    <svg class="select-chevron" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m4 6 4 4 4-4"></path></svg>
+                  </span>
+                </label>
+                <label class="switch-field" title="仅保留网格推算孔或反光/低彩度告警孔">
+                  <input id="filter-problem" type="checkbox" disabled>
+                  <span class="switch-track" aria-hidden="true"><span></span></span>
+                  <span>仅看推算/告警孔</span>
+                </label>
+                <label class="search-field">
+                  <span class="visually-hidden">关键词搜索</span>
+                  <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <circle cx="7" cy="7" r="4.6"></circle><path d="m10.5 10.5 3.2 3.2"></path>
+                  </svg>
+                  <input id="filter-query" type="search" placeholder="搜索孔位 / 标签 / 金属…" autocomplete="off" spellcheck="false" aria-label="关键词搜索" disabled>
+                </label>
+              </div>
+              <div id="table-scroll" class="table-wrap" tabindex="0">
+                <table id="wells-table" class="wells-table">
+                  <caption class="visually-hidden">96 孔读数、色差、置信度及质控结果，可点击列头排序</caption>
+                  <colgroup>
+                    <col class="col-well"><col class="col-swatch"><col class="col-metal"><col class="col-ph"><col class="col-conc"><col class="col-type">
+                    <col class="col-rgb"><col class="col-hsl"><col class="col-drgb"><col class="col-de76"><col class="col-de00"><col class="col-conf"><col class="col-qc"><col class="col-label">
+                  </colgroup>
+                  <thead>
+                    <tr>
+                      <th scope="col" data-key="well"><button type="button" class="sort-btn" data-sort="well">孔位<span class="sort-indicator" aria-hidden="true"></span></button></th>
+                      <th scope="col" data-key="swatch"><button type="button" class="sort-btn" data-sort="swatch">色块<span class="sort-indicator" aria-hidden="true"></span></button></th>
+                      <th scope="col" data-key="metal"><button type="button" class="sort-btn" data-sort="metal">金属<span class="sort-indicator" aria-hidden="true"></span></button></th>
+                      <th scope="col" data-key="ph"><button type="button" class="sort-btn" data-sort="ph">pH<span class="sort-indicator" aria-hidden="true"></span></button></th>
+                      <th scope="col" data-key="conc"><button type="button" class="sort-btn" data-sort="conc">浓度<span class="sort-indicator" aria-hidden="true"></span></button></th>
+                      <th scope="col" data-key="typ"><button type="button" class="sort-btn" data-sort="typ">类型<span class="sort-indicator" aria-hidden="true"></span></button></th>
+                      <th scope="col" data-key="rgb"><button type="button" class="sort-btn" data-sort="rgb">RGB<span class="sort-indicator" aria-hidden="true"></span></button></th>
+                      <th scope="col" data-key="hsl"><button type="button" class="sort-btn" data-sort="hsl">H/S/L<span class="sort-indicator" aria-hidden="true"></span></button></th>
+                      <th scope="col" data-key="d_rgb"><button type="button" class="sort-btn" data-sort="d_rgb">ΔRGB<span class="sort-indicator" aria-hidden="true"></span></button></th>
+                      <th scope="col" data-key="d_e76"><button type="button" class="sort-btn" data-sort="d_e76">ΔE76<span class="sort-indicator" aria-hidden="true"></span></button></th>
+                      <th scope="col" data-key="d_e00"><button type="button" class="sort-btn" data-sort="d_e00">ΔE00<span class="sort-indicator" aria-hidden="true"></span></button></th>
+                      <th scope="col" data-key="confidence"><button type="button" class="sort-btn" data-sort="confidence">置信度<span class="sort-indicator" aria-hidden="true"></span></button></th>
+                      <th scope="col" data-key="qc"><button type="button" class="sort-btn" data-sort="qc">质控<span class="sort-indicator" aria-hidden="true"></span></button></th>
+                      <th scope="col" data-key="label"><button type="button" class="sort-btn" data-sort="label">标签<span class="sort-indicator" aria-hidden="true"></span></button></th>
+                    </tr>
+                  </thead>
+                  <tbody id="wells-tbody"></tbody>
+                </table>
+                <div id="table-empty" class="table-empty" hidden>
+                  <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M2.5 3.5h11v9h-11zM2.5 6.5h11M5.5 3.5v9"></path>
+                  </svg>
+                  <span id="table-empty-text">等待孔板分析结果</span>
+                </div>
+              </div>
+
+              <footer id="detail-card" class="detail-card" data-t3-mount="detail-card" aria-live="polite">
+                <div id="detail-empty" class="detail-empty">
+                  <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <circle cx="8" cy="8" r="5.8"></circle><circle cx="8" cy="8" r="1.8"></circle><path d="M8 0.8v2M8 13.2v2M0.8 8h2M13.2 8h2"></path>
+                  </svg>
+                  <span>选择任一孔位，查看实测色、空白基准、三标尺色差及采样坐标。</span>
+                </div>
+                <div id="detail-content" class="detail-content" hidden>
+                  <div class="detail-main">
+                    <div class="detail-well">
+                      <span class="detail-overline">选中孔位</span>
+                      <div class="detail-well-line"><strong id="detail-well" class="mono">—</strong><span id="detail-type" class="detail-type">—</span></div>
+                    </div>
+                    <div class="color-compare" aria-label="实测色与空白基准比较">
+                      <div class="color-item">
+                        <span class="detail-overline">当前实测</span>
+                        <div class="color-line">
+                          <i id="detail-current-swatch" class="color-swatch"></i>
+                          <div><b id="detail-current-hex" class="mono">—</b><small id="detail-current-rgb" class="mono">RGB —</small></div>
+                        </div>
+                      </div>
+                      <span class="color-arrow" aria-hidden="true">
+                        <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 8h11M9.5 4l4 4-4 4"></path></svg>
+                      </span>
+                      <div class="color-item">
+                        <span id="detail-blank-label" class="detail-overline">空白基准</span>
+                        <div class="color-line">
+                          <i id="detail-baseline-swatch" class="color-swatch is-blank"></i>
+                          <div><b id="detail-baseline-hex" class="mono">—</b><small id="detail-baseline-rgb" class="mono">RGB —</small></div>
+                        </div>
+                      </div>
+                    </div>
+                    <div class="diff-strip" aria-label="三标尺色差">
+                      <div class="diff-metric"><span>ΔRGB</span><strong id="detail-d-rgb" class="mono">—</strong></div>
+                      <div class="diff-metric"><span>ΔE76</span><strong id="detail-d-e76" class="mono">—</strong></div>
+                      <div class="diff-metric"><span>ΔE00</span><strong id="detail-d-e00" class="mono">—</strong></div>
+                    </div>
+                    <div class="coord-block">
+                      <span class="detail-overline">采样圆心 · px</span>
+                      <code id="detail-coords" class="mono">x — · y —</code>
+                    </div>
+                  </div>
+                  <div id="detail-actions" class="detail-actions" data-t3-mount="detail-actions">
+                    <span class="actions-label">孔位精修</span>
+                    <button id="btn-correct-mode" class="btn btn-small btn-quiet t3-action" type="button" data-t3-action="geometry" disabled title="进入纠偏模式并定位选中孔，可拖拽采样圆（E）">
+                      <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <circle cx="8" cy="8" r="2.2"></circle><path d="M8 1.5v3M8 11.5v3M1.5 8h3M11.5 8h3"></path>
+                      </svg>
+                      <span>孔位精修</span>
+                    </button>
+                    <button id="btn-toggle-verify" class="btn btn-small btn-quiet t3-action t3-verify" type="button" data-t3-action="verify" disabled title="标记或取消当前孔的人工核验（Enter）">
+                      <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="m3.2 8.2 3.1 3.1 6.5-6.8"></path>
+                      </svg>
+                      <span id="btn-toggle-verify-text">标记已人工核验</span>
+                    </button>
+                    <button id="btn-reset-well" class="btn btn-small btn-quiet t3-action" type="button" data-t3-action="reset" disabled title="将当前孔采样圆心复位至原始定位坐标">
+                      <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="M3.3 6.3A5.2 5.2 0 1 1 3 9.6M3.3 2.8v3.5h3.5"></path>
+                      </svg>
+                      <span>复位此孔坐标</span>
+                    </button>
+                    <button id="btn-verify-next" class="btn btn-small btn-quiet t3-action" type="button" data-t3-action="verify-next" disabled title="标记当前孔已核验，并跳至下一个尚未核验的问题孔">
+                      <span id="btn-verify-next-text">核验并下一孔</span>
+                      <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="m6 3.5 4.5 4.5L6 12.5"></path>
+                      </svg>
+                    </button>
+                    <button id="btn-edit-well" class="btn btn-small btn-quiet t3-action" type="button" data-t3-action="label" aria-controls="well-editor" aria-expanded="false" disabled title="编辑当前孔的标签、样品类型、金属、pH、浓度档与空白基准">
+                      <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="m10.8 2.3 2.9 2.9L5.2 13.7l-3.4.5.5-3.4 8.5-8.5ZM9.2 4l2.8 2.8"></path>
+                      </svg>
+                      <span>标签轻改</span>
+                    </button>
+                    <span id="detail-revision-state" class="actions-hint">未修订</span>
+                  </div>
+                  <div id="well-editor" class="well-editor" data-t3-mount="well-editor" hidden>
+                    <form id="well-edit-form" class="well-edit-form" autocomplete="off" novalidate>
+                      <label class="edit-field edit-field-label">
+                        <span>标签文本</span>
+                        <input id="edit-label" name="label" type="text" maxlength="160" spellcheck="false" placeholder="孔位标签">
+                      </label>
+                      <label class="edit-field edit-field-type">
+                        <span>样品类型</span>
+                        <select id="edit-typ" name="typ">
+                          <option value="">未分型</option>
+                          <option value="样品">样品</option>
+                          <option value="本底">本底</option>
+                          <option value="空白">空白</option>
+                          <option value="质控">质控</option>
+                          <option value="参考-水">参考-水</option>
+                          <option value="留空">留空</option>
+                          <option value="未加样(空孔)">未加样(空孔)</option>
+                        </select>
+                      </label>
+                      <label class="edit-field edit-field-metal">
+                        <span>金属</span>
+                        <input id="edit-metal" name="metal" type="text" maxlength="40" spellcheck="false" placeholder="如 铁">
+                      </label>
+                      <label class="edit-field edit-field-num">
+                        <span>pH</span>
+                        <input id="edit-ph" name="ph" type="text" inputmode="decimal" maxlength="20" spellcheck="false" placeholder="如 5.95">
+                      </label>
+                      <label class="edit-field edit-field-num">
+                        <span>浓度档</span>
+                        <input id="edit-conc" name="conc" type="text" maxlength="40" spellcheck="false" placeholder="如 10mg/L">
+                      </label>
+                      <label class="edit-field edit-field-blank">
+                        <span>空白基准</span>
+                        <input id="edit-blank-ref" name="blank_ref" type="text" maxlength="120" spellcheck="false" placeholder="孔位，如 G1">
+                      </label>
+                      <div class="edit-buttons">
+                        <button id="btn-apply-edit" class="btn btn-small btn-primary edit-apply" type="submit">应用修改</button>
+                        <button id="btn-cancel-edit" class="btn btn-small btn-quiet edit-cancel" type="button">取消</button>
+                      </div>
+                      <span id="editor-target-well" class="visually-hidden">—</span>
+                    </form>
+                  </div>
+                </div>
+              </footer>
+            </section>
+          </div>
+        </div>
+      </section>
+
+      <section id="view-batch" class="view module-view" data-view="batch" aria-label="批量处理" hidden>
+        <div class="module-shell" data-t4-view="batch">
+          <header class="module-toolbar panel">
+            <div class="module-title-group">
+              <span class="page-kicker mono">BATCH QUEUE</span>
+              <h1>批量处理工作台</h1>
+            </div>
+            <div class="module-actions">
+              <button id="btn-batch-scan-dir" class="btn btn-secondary" type="button">
+                <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.2 4.2h4l1.2 1.5h6.4v7H2.2zM2.2 4.2v-1h3.5l1 1"></path></svg>
+                <span>选择原图文件夹</span>
+              </button>
+              <button id="btn-batch-add-files" class="btn btn-secondary" type="button">
+                <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 3.2v9.6M3.2 8h9.6"></path></svg>
+                <span>添加多张图片</span>
+              </button>
+              <button id="btn-batch-clear" class="btn btn-quiet" type="button" disabled>清空队列</button>
+              <div class="command-divider" aria-hidden="true"></div>
+              <button id="btn-batch-pick-out" class="btn btn-secondary" type="button" title="选择批量汇总与四件套输出目录">
+                <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 2.5v7M5 6.5l3 3 3-3M2.5 10v2a1 1 0 0 0 1 1h9a1 1 0 0 0 1-1v-2"></path></svg>
+                <span>输出目录</span>
+              </button>
+              <span id="batch-out-dir" class="path-readout mono" title="尚未选择批量输出目录">未指定输出目录</span>
+              <label class="inline-check" title="批处理时同时输出每块板的定位采样圆校验图 PNG">
+                <input id="batch-save-vis" type="checkbox" checked>
+                <span>输出校验图</span>
+              </label>
+              <button id="btn-batch-start" class="btn btn-primary" type="button" disabled>开始批处理</button>
+              <button id="btn-batch-cancel" class="btn btn-danger-outline" type="button" hidden>中止剩余</button>
+            </div>
+          </header>
+
+          <section class="panel batch-progress-panel" data-t4-region="batch.progress" aria-label="批处理进度">
+            <div class="batch-progress-head">
+              <div class="batch-summary-line">
+                <strong id="batch-state-label">待添加原图</strong>
+                <span id="batch-progress-counts" class="mono">共 0 板 · 成功 0 · 告警 0 · 失败 0</span>
+              </div>
+              <span id="batch-elapsed" class="mono">耗时 —</span>
+            </div>
+            <div class="progress-track" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+              <div id="batch-bar-ok" class="progress-seg is-ok" style="width:0%"></div>
+              <div id="batch-bar-warn" class="progress-seg is-warn" style="width:0%"></div>
+              <div id="batch-bar-err" class="progress-seg is-err" style="width:0%"></div>
+            </div>
+            <div id="batch-artifacts-bar" class="batch-artifacts-bar" data-t4-region="batch.report" hidden>
+              <span class="artifact-label">批量汇总产物已就绪：</span>
+              <button id="btn-batch-open-dir" class="btn btn-small btn-secondary" type="button">打开输出目录</button>
+              <button id="btn-batch-open-xlsx" class="btn btn-small btn-secondary" type="button">打开多板整合总表.xlsx</button>
+              <button id="btn-batch-open-csv" class="btn btn-small btn-secondary" type="button">打开孔级全量.csv</button>
+            </div>
+          </section>
+
+          <section class="panel batch-table-panel" data-t4-region="batch.queue" aria-label="批处理任务队列">
+            <div class="module-table-scroll">
+              <table class="data-table batch-table">
+                <thead>
+                  <tr>
+                    <th style="width:78px">状态</th>
+                    <th>原图文件名</th>
+                    <th style="width:130px">板号（可改）</th>
+                    <th style="width:82px">体积</th>
+                    <th style="width:84px">定位路线</th>
+                    <th style="width:92px">检出 / 推算</th>
+                    <th>质控摘要 / 错误信息</th>
+                    <th style="width:152px">操作</th>
+                  </tr>
+                </thead>
+                <tbody id="batch-tbody"></tbody>
+              </table>
+              <div id="batch-empty" class="module-empty">
+                <p>尚未加入批处理图片。点击上方「选择原图文件夹」一键扫描，或「添加多张图片」按需加入。</p>
+                <p class="module-empty-sub">系统将按文件名自动预判板号（P1–P8 / M1 / P3 / B2 / B34），启动前可逐行修正；单张失败不会中断其余板处理。</p>
+              </div>
+            </div>
+          </section>
+        </div>
+      </section>
+
+      <section id="view-history" class="view module-view" data-view="history" aria-label="历史记录" hidden>
+        <div class="module-shell" data-t4-view="history">
+          <header class="module-toolbar panel">
+            <div class="module-title-group">
+              <span class="page-kicker mono">SQLITE ARCHIVE</span>
+              <h1>历史处理记录</h1>
+            </div>
+            <div class="module-actions history-filters">
+              <input id="history-search" class="field-input" type="search" placeholder="检索文件名 / 试剂 / 板号…" aria-label="检索历史记录">
+              <select id="history-plate-filter" class="field-select" aria-label="按板号筛选">
+                <option value="">全部板号</option>
+              </select>
+              <label class="inline-check">
+                <input id="history-only-warn" type="checkbox">
+                <span>仅看含告警</span>
+              </label>
+              <button id="btn-history-refresh" class="btn btn-secondary" type="button">
+                <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 8a5.5 5.5 0 0 1 9.2-4.05L13.5 5.5M13.5 2.5v3h-3M13.5 8a5.5 5.5 0 0 1-9.2 4.05L2.5 10.5M2.5 13.5v-3h3"></path></svg>
+                <span>刷新</span>
+              </button>
+              <span id="history-count" class="mono muted-count">0 条</span>
+            </div>
+          </header>
+
+          <div class="history-split">
+            <section class="panel history-list-panel" data-t4-region="history.index" aria-label="历史记录列表">
+              <div class="module-table-scroll">
+                <table class="data-table history-table">
+                  <thead>
+                    <tr>
+                      <th style="width:144px">时间</th>
+                      <th style="width:58px">模式</th>
+                      <th style="width:118px">板号 / 试剂</th>
+                      <th>原图或批次名</th>
+                      <th style="width:88px">检出 / 推算</th>
+                      <th style="width:94px">质控状态</th>
+                    </tr>
+                  </thead>
+                  <tbody id="history-tbody"></tbody>
+                </table>
+                <div id="history-empty" class="module-empty">
+                  <p>暂无本地历史记录。</p>
+                  <p class="module-empty-sub">在「单板工作台」完成导出或执行「批量处理」后，记录会自动写入本地 SQLite 数据库。</p>
+                </div>
+              </div>
+            </section>
+
+            <aside class="panel history-detail-panel" data-t4-region="history.detail" aria-label="历史记录详情">
+              <div id="history-detail-empty" class="module-empty">
+                <p>在左侧选择一条历史记录以预览定位图、质控摘要与导出目录。</p>
+              </div>
+              <div id="history-detail-body" class="history-detail-body" hidden>
+                <div class="history-detail-head">
+                  <div>
+                    <span id="hd-mode-badge" class="badge-chip">单板</span>
+                    <h2 id="hd-title">—</h2>
+                    <div id="hd-time" class="mono hd-sub">—</div>
+                  </div>
+                </div>
+                <div id="hd-preview-wrap" class="hd-preview-wrap">
+                  <img id="hd-preview-img" alt="历史记录定位校验图预览" hidden>
+                  <div id="hd-preview-placeholder" class="hd-preview-placeholder">无可用定位缩略图</div>
+                </div>
+                <dl id="hd-metrics" class="hd-metrics mono"></dl>
+                <div id="hd-warnings" class="hd-warnings" hidden></div>
+                <div id="hd-batch-plates" class="hd-batch-plates" hidden>
+                  <h3>本次批量包含的孔板</h3>
+                  <ul id="hd-batch-list"></ul>
+                </div>
+                <div class="hd-actions">
+                  <button id="btn-history-load" class="btn btn-primary" type="button">载入单板工作台</button>
+                  <button id="btn-history-open-dir" class="btn btn-secondary" type="button">打开导出目录</button>
+                  <button id="btn-history-delete" class="btn btn-danger-outline" type="button">删除记录</button>
+                </div>
+              </div>
+            </aside>
+          </div>
+        </div>
+      </section>
+
+      <section id="view-templates" class="view module-view" data-view="templates" aria-label="模板与自检" hidden>
+        <div class="module-shell" data-t4-view="templates">
+          <header class="module-toolbar panel">
+            <div class="module-title-group">
+              <span class="page-kicker mono">TEMPLATES &amp; SELF-TEST</span>
+              <h1>标签模板与引擎自检</h1>
+            </div>
+            <div class="module-actions">
+              <span id="tpl-active-badge" class="tpl-status-chip">当前：内置 11 板真实模板</span>
+              <button id="btn-tpl-load" class="btn btn-secondary" type="button">加载外部模板 (.xlsx)</button>
+              <button id="btn-tpl-export" class="btn btn-secondary" type="button">导出内置 11 板模板</button>
+              <button id="btn-tpl-clear" class="btn btn-quiet" type="button" disabled>恢复内置模板</button>
+            </div>
+          </header>
+
+          <div class="templates-split">
+            <section class="panel templates-catalog-panel" data-t4-region="templates.library" aria-label="内置 11 块板真实标签模板">
+              <div class="section-subhead">
+                <h2>内置 11 块板真实模板目录（P1–P8 / M1 / P3 / B2 / B34）</h2>
+                <span class="mono muted-count">只读参考 · 与 broad_table_v2.py 同步</span>
+              </div>
+              <div class="module-table-scroll">
+                <table class="data-table tpl-table">
+                  <thead>
+                    <tr>
+                      <th style="width:68px">板号</th>
+                      <th style="width:130px">显色试剂</th>
+                      <th style="width:105px">缩写</th>
+                      <th>目标分析离子</th>
+                      <th style="width:120px">特征显色</th>
+                      <th>适用 pH / 条件窗口</th>
+                    </tr>
+                  </thead>
+                  <tbody id="tpl-catalog-tbody"></tbody>
+                </table>
+              </div>
+            </section>
+
+            <section class="panel selftest-panel" data-t4-region="templates.selftest" aria-label="算法引擎自检">
+              <div class="section-subhead">
+                <h2>算法引擎自检（--self-test）</h2>
+                <span id="selftest-badge" class="badge-chip">未运行</span>
+              </div>
+              <p class="selftest-desc">校验 OpenCV 图像处理、Sharma (2005) 标准 CIEDE2000 色差数学精度，以及合成 96 孔板定位取色全链路闭环。</p>
+              <div class="selftest-controls">
+                <button id="btn-run-selftest" class="btn btn-primary" type="button">
+                  <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 1.8 13 4v4c0 3-2.2 4.9-5 6.2C5.2 12.9 3 11 3 8V4l5-2.2Z"></path><path d="m5.7 7.8 1.6 1.6 3.1-3.2"></path></svg>
+                  <span>运行引擎自检</span>
+                </button>
+                <span id="selftest-time" class="mono muted-count">—</span>
+              </div>
+              <pre id="selftest-log" class="selftest-log mono">点击「运行引擎自检」执行 broad_table_v2.run_self_test() 验证…</pre>
+            </section>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <footer class="status-bar" aria-label="仪器状态栏">
+      <div class="status-left">
+        <span id="status-dot" class="status-dot is-pending" aria-hidden="true"></span>
+        <span id="status-connection">正在连接本地引擎…</span>
+        <span class="status-sep" aria-hidden="true"></span>
+        <span id="status-engine" class="mono">BroadTable —</span>
+      </div>
+      <div id="status-session" class="status-session">未载入样本</div>
+      <div class="status-right">
+        <span class="offline-flag"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="7" width="10" height="7" rx="1.4"></rect><path d="M5.2 7V5.2a2.8 2.8 0 0 1 5.6 0V7"></path></svg>本机离线</span>
+        <span class="status-sep" aria-hidden="true"></span>
+        <span id="status-zoom" class="mono">缩放 —</span>
+      </div>
+    </footer>
+
+    <div id="error-banner" class="error-banner" role="alert" hidden>
+      <div class="error-main">
+        <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="8" r="5.8"></circle><path d="M8 4.8v3.7M8 11h.01"></path></svg>
+        <strong id="error-title">操作失败</strong>
+        <span id="error-message" class="error-message"></span>
+        <button id="error-detail-toggle" class="error-text-btn" type="button" aria-expanded="false">技术详情</button>
+        <button id="error-dismiss" class="error-close" type="button" title="关闭错误提示" aria-label="关闭错误提示">
+          <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m4 4 8 8M12 4l-8 8"></path></svg>
+        </button>
+      </div>
+      <pre id="error-detail" class="error-detail mono" hidden></pre>
+    </div>
+
+    <div id="toast-container" class="toast-container" aria-live="polite" aria-atomic="false"></div>
+  </div>
+</body>
+</html>

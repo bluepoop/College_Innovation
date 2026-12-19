@@ -1,4 +1,4 @@
-# broad_table_v2：孔板识别 / 取色 / 打标签 一体化引擎（v2.0 · 20261209）
+# broad_table_v2：孔板识别 / 取色 / 打标签 一体化引擎（v2.0 · 20261209）与本地工作台（v2.1）
 
 本目录是**新增**的 v2 算法与工具，与仓库原有的 `dev/broad_table/`（下称 v1）并存，**不替换、不修改** v1 的任何文件。
 
@@ -21,6 +21,11 @@ v2 的算法在 7 板 672 孔标定数据上验证过，标定结果见 `broad_d
 ```
 broad_table_v2/
 ├── broad_table_v2.py                    主程序（1485 行，CLI + Tkinter GUI）
+├── ui_v2/                               v2.1 新前端（浏览器工作台，不改动引擎）
+│   ├── server.py                        本地 HTTP 服务（仅监听 127.0.0.1，标准库实现）
+│   ├── engine_adapter.py                线程安全适配层：调用、编辑、导出、批处理
+│   ├── history_store.py                 SQLite 历史记录（data/history.db，不入库）
+│   └── web/                             前端（原生 HTML / CSS / JS，无外部 CDN）
 ├── launcher/broad_table_v2.exe          启动器（.NET，7.5 KB，不含算法本体）
 ├── docs/孔板图像识别与取色算法说明_20261209.md / .docx
 └── templates/后续4板与纠偏7板真实标签模板_20261209.xlsx
@@ -40,6 +45,20 @@ python broad_table_v2.py --self-test
 ```
 
 `launcher/broad_table_v2.exe` 只是一个双击启动器：它在固定位置查找 Python 与 `broad_table_v2.py` 并转发参数，**不内置算法、不能单独拷走运行**。
+
+## v2.1 本地工作台（ui_v2）
+
+`ui_v2/` 是给引擎补上的浏览器前端：单板工作台、批处理、历史记录、标签编辑与导出。后端只监听 `127.0.0.1`，前端不加载任何外网资源。引擎本身（`broad_table_v2.py`）保持不变，`engine_adapter.py` 会自动在 `../scripts/`（开发机布局）或同级目录（仓库布局）寻找引擎。
+
+仍使用上面同一套 Python 依赖（`opencv-python`、`numpy`、`openpyxl`、`Pillow`），另外不需要安装 Web 框架：
+
+```powershell
+# 在 dev/broad_table_v2/ 下执行
+python ui_v2/server.py --port 8765 --open-app     # 启动并用 Edge/Chrome 应用窗口打开
+python ui_v2/server.py --port 0 --open-app --quiet --auto-exit-sec 45  # 自动选端口、关窗后自动退出
+```
+
+运行时的历史库、上传原图、导出文件都放在 `ui_v2/data/`，该目录已加入 `.gitignore`，不会随仓库提交。
 
 ## 免安装版（可直接双击运行）
 
@@ -65,7 +84,7 @@ python -m PyInstaller --noconfirm --clean --onefile --windowed --name broad_tabl
 
 ## 为什么不把大 EXE 放进 Git
 
-单文件版体积远超 GitHub 单文件 100 MB 的限制，这类二进制走 Releases 附件（单文件上限 2 GB）发布，不进 Git 历史，避免仓库被二进制撑爆。仓库里只保留 `launcher/` 那个 7.5 KB 启动器与源码。
+单文件版体积偏大且每次改动都要重新打包，这类二进制走 Releases 附件（单文件上限 2 GB）发布，不进 Git 历史，避免仓库被二进制撑爆。仓库里只保留 `launcher/` 那个 7.5 KB 启动器、源码与前端。注意：GitHub 上现有的免安装版是 v2.0.0 的 Tkinter 界面；`ui_v2` 工作台的独立打包版需另行构建后发布。
 
 ## 数据
 
