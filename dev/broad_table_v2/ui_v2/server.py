@@ -651,7 +651,11 @@ def main(argv: list[str] | None = None) -> int:
     )
     port = int(server.server_address[1])
     url = f"http://127.0.0.1:{port}"
-    print(f"READY_URL={url}", flush=True)
+    if sys.stdout is not None:
+        try:
+            print(f"READY_URL={url}", flush=True)
+        except Exception:
+            pass
     if args.open_app:
         open_app(url)
     if args.auto_exit_sec and args.auto_exit_sec > 0:

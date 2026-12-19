@@ -38,7 +38,19 @@ ENGINE_PATH = next(
     ),
     BASE_DIR / "broad_table_v2.py",
 )
-DATA_DIR = UI_DIR / "data"
+if os.environ.get("BROADTABLE_UI_DATA_DIR"):
+    # 显式指定运行时数据目录（便携使用、测试隔离）。
+    DATA_DIR = Path(os.environ["BROADTABLE_UI_DATA_DIR"]).expanduser().resolve()
+elif getattr(sys, "frozen", False):
+    # PyInstaller onefile 每次启动都会解压到新的临时目录，数据必须放在临时目录之外，
+    # 否则历史记录与上传原图会在退出后丢失。
+    DATA_DIR = (
+        Path(os.environ.get("LOCALAPPDATA") or (Path.home() / "AppData" / "Local"))
+        / "BroadTableV2"
+        / "ui_data"
+    )
+else:
+    DATA_DIR = UI_DIR / "data"
 UPLOADS_DIR = DATA_DIR / "uploads"
 
 _EDITABLE_FIELDS = ("label", "typ", "metal", "ph", "conc", "add", "blank_ref")
